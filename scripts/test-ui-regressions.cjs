@@ -26,7 +26,7 @@ const mocks = {
   'src/services/liveApproval': {useTopicApproval:()=>true},
   'src/services/questionBank': {makeLocalQuiz:()=>{quizCount++;return questions;},hasLocalQuestionBank:()=>true,getPracticeDifficulties:()=>['easy'],resolvePracticeDifficulty:()=> 'easy'},
   'src/services/pendingLessons': {saveQueuedLesson: async (...args) => {saveCalls.push(args);if(failSave)throw Error('offline');return [];}},
-  'src/services/progressLedger': {awardGamePoints:async()=>{rewardCalls++;if(failReward)throw Error('offline');}},
+  'src/services/progressLedger': {awardGamePoints:async()=>{rewardCalls++;if(failReward)throw Object.assign(Error('offline'), {retryable:true});}},
   'src/services/geminiService': {},
   'src/services/soundEngine': {playEffect(){},playPraise:()=>false,PRAISES:['Good'],speakExplanation(){},stopSpokenAudio(){}},
   'src/components/QuestionHelp': {QuestionHelp:()=>null},
@@ -107,6 +107,11 @@ const button = (renderer,text) => renderer.root.findAllByType('button').find(b=>
  assert.match(flat(view.toJSON()),/Chưa xác nhận lưu sao trò chơi/);
  await act(async()=>view.update(React.createElement(GameModule,{initialGame:'puzzle'})));
  assert.equal(rewardCalls,1,'rerender must not award twice');
+ failReward=false;
+ const retryReward=button(view,'Thử lưu sao lại');
+ await act(async()=>{retryReward.props.onClick();retryReward.props.onClick();});
+ assert.equal(rewardCalls,2);
+ assert.match(flat(view.toJSON()),/Đã lưu 30 sao/);
  await act(async()=>view.unmount());
  console.log('PASS UI: game award failure is visible; rerender does not duplicate award');
  await act(async()=>{view=create(React.createElement(GameModule,{initialGame:'memory'}));});

@@ -84,12 +84,21 @@ export async function commitStudentLesson(
 export async function awardGamePoints(profileId: string, points: number, badge?: string): Promise<void> {
   const { user, ref } = profileRefOf(profileId);
   if (!Number.isSafeInteger(points) || points < 0) throw new Error('Điểm trò chơi không hợp lệ.');
-  await runTransaction(db, async tx => {
-    const snap = await tx.get(ref);
-    verifyActiveProfile(snap.data(), user.uid, profileId);
-    tx.update(ref, {
-      ...nextPointsAndLevel(snap.data()!.totalPoints, points),
-      ...(badge ? { badges: arrayUnion(badge) } : {})
+  let queuedWrite = false;
+  try {
+    await runTransaction(db, async tx => {
+      const snap = await tx.get(ref);
+      verifyActiveProfile(snap.data(), user.uid, profileId);
+      queuedWrite = true;
+      tx.update(ref, {
+        ...nextPointsAndLevel(snap.data()!.totalPoints, points),
+        ...(badge ? { badges: arrayUnion(badge) } : {})
+      });
     });
-  });
+  } catch (cause) {
+    // A failed initial read cannot have changed the balance. An unacknowledged
+    // commit may have succeeded, so repeating that award would be unsafe.
+    if (!queuedWrite) throw Object.assign(new Error('Chưa gửi được phần thưởng.'), { retryable: true, cause });
+    throw cause;
+  }
 }

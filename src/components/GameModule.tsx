@@ -19,7 +19,7 @@ import confetti from 'canvas-confetti';
 import { GameSceneArt, type GameArtType } from './GameSceneArt';
 import { drawRacingTrack, drawRacingCar } from './RacingArt';
 import { drawArcadeBackground, drawArcadeHero, drawArcadeEnemy, drawArcadeProjectile } from './ArcadeArt';
-import { useGameReward } from './GameRewardStatus';
+import { GameRewardStatus, useGameReward } from './GameRewardStatus';
 import { frameGate, canvasPointerX } from '../services/gameTiming';
 import { playEffect } from '../services/soundEngine';
 
@@ -220,7 +220,7 @@ const StarCatchGame = ({ theme }: { theme: Theme }) => {
 
   return (
     <div className="mx-auto flex w-full max-w-[580px] flex-col items-center gap-5 py-2">
-      {reward.status && <p role="status" className="rounded-xl bg-white p-3 text-sm text-slate-800">{reward.status}</p>}
+      <GameRewardStatus {...reward} />
       {!started ? (
         <div className="flex flex-col items-center gap-5 py-8 text-center">
           <div className="flex h-28 w-28 items-center justify-center rounded-[36px] bg-gradient-to-br from-yellow-200 to-orange-400 shadow-[0_12px_28px_rgba(238,158,53,.26)]">
@@ -573,7 +573,7 @@ const ShooterGame = ({ type, theme }: { type: 'chicken' | 'airplane' | 'tank', t
   if (!mode) {
     return (
       <div className="flex flex-col items-center gap-8 py-12">
-      {reward.status && <p role="status" className="rounded-xl bg-white p-3 text-sm text-slate-800">{reward.status}</p>}
+      <GameRewardStatus {...reward} />
         <div className={`w-24 h-24 bg-${theme.accentColor}-100 rounded-full flex items-center justify-center text-${theme.accentColor}-500`}>
           {type === 'chicken' ? <Target size={48} /> : type === 'airplane' ? <Plane size={48} /> : <Shield size={48} />}
         </div>
@@ -907,7 +907,7 @@ const RacingGame = ({ theme }: { theme: Theme }) => {
   if (!mode) {
     return (
       <div className="flex flex-col items-center gap-8 py-12">
-      {reward.status && <p role="status" className="rounded-xl bg-white p-3 text-sm text-slate-800">{reward.status}</p>}
+      <GameRewardStatus {...reward} />
         <div className={`w-24 h-24 bg-${theme.accentColor}-100 rounded-full flex items-center justify-center text-${theme.accentColor}-500`}>
           <Car size={48} />
         </div>
@@ -1195,7 +1195,7 @@ const MemoryGame = ({ theme }: { theme: Theme }) => {
 
   return (
     <div className="flex flex-col items-center gap-6 relative overflow-hidden p-8">
-      {reward.status && <p role="status" className="rounded-xl bg-white p-3 text-sm text-slate-800">{reward.status}</p>}
+      <GameRewardStatus {...reward} />
       {!started ? (
         <div className="flex flex-col items-center gap-6 py-12">
           <div className={`w-24 h-24 bg-${theme.accentColor}-100 rounded-full flex items-center justify-center text-${theme.accentColor}-500`}>

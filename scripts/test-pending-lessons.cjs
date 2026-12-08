@@ -16,7 +16,11 @@ function load() {
   const exports = {};
   const deps = {
     'firebase/firestore': {
-      collection: () => 'activities', documentId: () => '__name__',
+      collection: () => 'activities', doc: (_db, _collection, id) => id,
+      getDocFromServer: async id => {
+        if (offline || !saved.has(id)) throw Error('unavailable');
+        return { exists: () => true, data: () => ({userId:'parent',profileId:'child'}) };
+      },
       where: (f,op,v) => ({f,v}), limit: n => ({n}), query: (...args) => args,
       getDocsFromServer: async args => {
         if (offline) throw Error('offline');
@@ -69,7 +73,10 @@ function load() {
   api.discardPendingLessons('parent');
   assert.equal(storage.size,0);
   storageDenied = true;
+  await api.saveQueuedLesson(a,'online-no-storage',10,[]);
+  assert.equal(writes,4);
+  offline = true;
   await assert.rejects(api.saveQueuedLesson(a,'lesson4',10,[]), /bản dự phòng/);
-  assert.equal(writes,3);
+  assert.equal(writes,4);
   console.log('PASS: offline persistence, reload recovery, account isolation, duplicate/concurrent retry, ambiguous commit, corrupt-record visibility, quota error');
 })().catch(e => { console.error(e); process.exitCode = 1; });
