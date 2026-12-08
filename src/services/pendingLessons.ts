@@ -1,4 +1,4 @@
-import { collection, documentId, getDocsFromServer, limit, query, where } from 'firebase/firestore';
+import { collection, doc, getDocFromServer, getDocsFromServer, limit, query, where } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import type { Activity } from '../types';
 import { BADGES } from '../constants/badges';
@@ -41,7 +41,10 @@ export function unreadablePendingCount(uid: string): number {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i)!;
       if (!key.startsWith(`${prefix}${uid}.`)) continue;
-      try { if (!validItem(JSON.parse(localStorage.getItem(key)!), uid)) count++; }
+      try {
+        const item = JSON.parse(localStorage.getItem(key)!);
+        if (!validItem(item, uid) || key !== keyOf(uid, item.id)) count++;
+      }
       catch { count++; }
     }
   } catch { return 0; }
@@ -53,30 +56,27 @@ async function sync(item: Pending): Promise<string[]> {
   const key = keyOf(activity.userId, id);
   if (active.has(key)) return active.get(key)!;
   const operation = (async () => {
-    // A scoped query can read a missing activity without relaxing owner-only rules.
-    const exists = async () => !(await withDeadline(getDocsFromServer(query(collection(db, 'activities'),
-      where('userId', '==', activity.userId), where(documentId(), '==', id), limit(1))))).empty;
     let badges: string[] = [];
-    if (!(await exists())) {
-      const candidates = [...item.badges];
-      // Optional rewards must never block saving the completed lesson.
-      try {
-        const base = [where('userId', '==', activity.userId), where('profileId', '==', activity.profileId!)];
-        const [all, subject] = await withDeadline(Promise.all([
-          getDocsFromServer(query(collection(db, 'activities'), ...base, limit(9))),
-          getDocsFromServer(query(collection(db, 'activities'), ...base, where('subject', '==', activity.subject), limit(4)))
-        ]), 8000);
-        if (all.size >= 9) candidates.push('diligent');
-        const mastery = `${activity.subject}_master`;
-        if (subject.size >= 4 && mastery in BADGES) candidates.push(mastery);
-      } catch { /* Network/rules errors are reported by the required commit below. */ }
-      try {
-        badges = await commitStudentLesson(activity, id, points, candidates);
-      } catch (error) {
-        // Another tab or a previous attempt may have committed. Create-only rules
-        // roll back duplicate writes AND points atomically.
-        if (!(await exists())) throw error;
-      }
+    const candidates = [...item.badges];
+    // Optional rewards must never block saving the completed lesson.
+    try {
+      const base = [where('userId', '==', activity.userId), where('profileId', '==', activity.profileId!)];
+      const [all, subject] = await withDeadline(Promise.all([
+        getDocsFromServer(query(collection(db, 'activities'), ...base, limit(9))),
+        getDocsFromServer(query(collection(db, 'activities'), ...base, where('subject', '==', activity.subject), limit(4)))
+      ]), 8000);
+      if (all.size >= 9) candidates.push('diligent');
+      const mastery = `${activity.subject}_master`;
+      if (subject.size >= 4 && mastery in BADGES) candidates.push(mastery);
+    } catch { /* Network/rules errors are reported by the required commit below. */ }
+    try {
+      badges = await commitStudentLesson(activity, id, points, candidates);
+    } catch (error) {
+      // Another tab or a previous attempt may have committed. Create-only rules
+      // roll back duplicate writes AND points atomically.
+      const receipt = await withDeadline(getDocFromServer(doc(db, 'activities', id))).catch(() => null);
+      if (!receipt?.exists() || receipt.data().userId !== activity.userId ||
+          receipt.data().profileId !== activity.profileId) throw error;
     }
     try { localStorage.removeItem(key); } catch { /* Already saved; retry can safely clean it later. */ }
     changed();
@@ -90,14 +90,26 @@ export async function saveQueuedLesson(activity: Activity, id: string, points: n
   const item: Pending = { activity: prepareLessonActivity(activity), id, points, badges };
   const key = keyOf(activity.userId, id);
   // Do not overwrite the original completion timestamp or payload on retries.
-  let stored: Pending;
+  if (!validItem(item, activity.userId)) throw new Error('Thông tin kết quả học tập không hợp lệ.');
+  let stored = item;
+  let previous: string | null = null;
+  let backedUp = false;
   try {
-    const previous = localStorage.getItem(key);
-    stored = previous ? JSON.parse(previous) : item;
-    if (!validItem(stored, activity.userId) || stored.activity.profileId !== activity.profileId || stored.id !== id) throw new Error('invalid-pending');
-    if (!previous) localStorage.setItem(key, JSON.stringify(item));
-  } catch {
-    throw new Error('Trình duyệt không cho lưu bản dự phòng. Hãy cho phép lưu dữ liệu hoặc giải phóng bộ nhớ rồi thử lưu lại.');
+    previous = localStorage.getItem(key);
+    if (previous === null) localStorage.setItem(key, JSON.stringify(item));
+    backedUp = true;
+  } catch { /* A full or disabled browser store can still save directly online. */ }
+  if (previous !== null) {
+    try {
+      stored = JSON.parse(previous);
+      if (!validItem(stored, activity.userId) || stored.activity.profileId !== activity.profileId || stored.id !== id) throw new Error();
+    } catch {
+      throw new Error('Bản dự phòng của bài này bị lỗi. Hãy giữ dữ liệu trình duyệt để kiểm tra.');
+    }
+  }
+  if (!backedUp) {
+    try { return await withDeadline(sync(item)); }
+    catch { throw new Error('Chưa xác nhận lưu lên Firebase và chưa có bản dự phòng. Hãy giữ màn hình này, kiểm tra mạng rồi thử lưu lại.'); }
   }
   changed();
   return withDeadline(sync(stored));
