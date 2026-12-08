@@ -4,6 +4,7 @@ const vm = require('node:vm');
 const ts = require('typescript');
 const storage = new Map();
 const saved = new Set();
+let receiptOwner = {userId: 'parent', profileId: 'child'};
 let offline = true, writes = 0, failAfterCommit = false, storageDenied = false;
 const auth = { currentUser: { uid: 'parent' } };
 const localStorage = {
@@ -19,7 +20,7 @@ function load() {
       collection: () => 'activities', doc: (_db, _collection, id) => id,
       getDocFromServer: async id => {
         if (offline || !saved.has(id)) throw Error('unavailable');
-        return { exists: () => true, data: () => ({userId:'parent',profileId:'child'}) };
+        return { exists: () => true, data: () => receiptOwner };
       },
       where: (f,op,v) => ({f,v}), limit: n => ({n}), query: (...args) => args,
       getDocsFromServer: async args => {
@@ -56,6 +57,15 @@ function load() {
   await api.syncPendingLessons('parent');
   assert.equal(writes,1); assert.equal(storage.size,0);
   await api.saveQueuedLesson(a,'lesson1',10,[]); assert.equal(writes,1);
+  for (const owner of [{userId:'other',profileId:'child'}, {userId:'parent',profileId:'sibling'}]) {
+    receiptOwner = owner;
+    await assert.rejects(api.saveQueuedLesson(a,'lesson1',10,[]), /permission-denied/);
+    assert.equal(api.pendingLessons('parent').length,1);
+  }
+  receiptOwner = {userId:'parent',profileId:'child'};
+  await api.syncPendingLessons('parent');
+  assert.equal(storage.size,0);
+  assert.equal(writes,1);
   failAfterCommit = true;
   await api.saveQueuedLesson(a,'lesson2',10,[]);
   assert.equal(writes,2); assert.equal(storage.size,0);

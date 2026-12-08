@@ -50,7 +50,7 @@ const ledger = read('src/services/progressLedger.ts');
 const learning = read('src/components/LearningModule.tsx');
 const auth = read('src/AuthContext.tsx');
 assert.ok(ledger.includes('tx.set(activityRef, prepareLessonActivity(activity))'));
-assert.ok(read('src/services/pendingLessons.ts').includes("where(documentId(), '==', id)"));
+assert.ok(read('src/services/pendingLessons.ts').includes("getDocFromServer(doc(db, 'activities', id))"));
 assert.ok(learning.includes("setSaveStatus('saved')"));
 assert.ok(learning.includes('disabled={saveStatus === \'saving\'}'));
 assert.ok(learning.includes('getLessonExitDecision({'));
